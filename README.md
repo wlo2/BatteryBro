@@ -78,7 +78,7 @@ BatteryBro looks for ZMK's default USB IDs (1D50:615E). It has only been tested 
 
 ## Install
 
-Requires macOS 13 or later, on Apple silicon or Intel.
+Requires macOS 13 or later on Apple silicon.
 
 1. Download `BatteryBro.zip` from the [latest release](https://github.com/wlo2/BatteryBro/releases/latest), unzip it and move BatteryBro to Applications.
 2. The app is not notarized by Apple, so macOS blocks it the first time. Open **System Settings → Privacy & Security** and click **Open Anyway**, or run:
@@ -97,7 +97,7 @@ Needs the Xcode command line tools.
 
 ```bash
 ./build.sh          # builds build/BatteryBro.app
-./build.sh release  # the same for Apple silicon and Intel, plus build/BatteryBro.zip
+./build.sh release  # the same, plus build/BatteryBro.zip
 ./build.sh test     # tests, including a simulated battery
 ./build.sh preview  # draws the interface with sample data to build/*.png
 build/BatteryBro.app/Contents/MacOS/BatteryBro --watch 10  # prints the raw reports
