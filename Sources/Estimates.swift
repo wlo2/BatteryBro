@@ -29,6 +29,12 @@ struct History: Codable, Equatable {
         samples.append(Sample(start: now, end: now, level: reading.level, charging: reading.charging))
         return true
     }
+
+    /// Whether the samples could have been recorded, for files from elsewhere.
+    var isValid: Bool {
+        samples.allSatisfy { (1...100).contains($0.level) && $0.start <= $0.end }
+            && zip(samples, samples.dropFirst()).allSatisfy { $0.end <= $1.start }
+    }
 }
 
 /// The charge in a typical LiPo cell at a level reported by ZMK, both from 0 to 1.

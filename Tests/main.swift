@@ -179,4 +179,32 @@ var off = History()
 off.record(Reading(level: 0, charging: false), at: at(0))
 check(off.samples.isEmpty, "a half that is off adds nothing")
 
+// MARK: Moving to another Mac
+
+let folder = FileManager.default.temporaryDirectory.appendingPathComponent("BatteryBroTests-\(UUID().uuidString)")
+let oldMac = HistoryStore(folder: folder.appendingPathComponent("old"))
+check(oldMac.isEmpty, "a new store is empty")
+oldMac.replace(with: ["145": aging.history, "146": charging.history])
+let exported = folder.appendingPathComponent("export.json")
+try oldMac.export(to: exported)
+let newMac = HistoryStore(folder: folder.appendingPathComponent("new"))
+newMac.record(Reading(level: 50, charging: false), for: left, at: at(0))
+newMac.replace(with: try HistoryStore.read(exported))
+check(newMac.histories == oldMac.histories, "an exported file gives the same history on another Mac")
+check(HistoryStore(folder: folder.appendingPathComponent("new")).histories == oldMac.histories, "an import is kept after a restart")
+near(ChargeModel(newMac[right]).health, 0.86, 0.05, "the imported history gives the same health")
+newMac.replace()
+check(newMac.isEmpty && HistoryStore(folder: folder.appendingPathComponent("new")).isEmpty, "a reset is kept after a restart")
+for (text, name) in [
+    ("hello", "text"), ("{}", "an empty file"), (#"{"a": 1}"#, "other JSON"),
+    (#"{"7": {"samples": []}}"#, "an unknown half"),
+    (#"{"145": {"samples": [{"start": 9, "end": 5, "level": 50, "charging": false}]}}"#, "times in the wrong order"),
+    (#"{"145": {"samples": [{"start": 5, "end": 9, "level": 500, "charging": false}]}}"#, "an impossible level"),
+] {
+    let file = folder.appendingPathComponent("bad.json")
+    try Data(text.utf8).write(to: file)
+    check((try? HistoryStore.read(file)) == nil, "refuses \(name)")
+}
+try FileManager.default.removeItem(at: folder)
+
 exit(failures == 0 ? 0 : 1)

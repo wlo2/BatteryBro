@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -174,12 +175,80 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 name: $0.name, half: $0.half, level: store[$0.id].samples.last?.level,
                 usage: usage[$0.id]!, charge: ChargeModel(store[$0.id]), now: now)
         }
+        statistics.isEmpty = store.isEmpty
+    }
+
+    private func exportStatistics() {
+        guard let window else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        let day = Date().formatted(.iso8601.year().month().day())
+        panel.nameFieldStringValue = "BatteryBro Statistics \(day).json"
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .OK, let url = panel.url else { return }
+            do { try self.store.export(to: url) } catch { self.report(error, "The statistics could not be exported") }
+        }
+    }
+
+    private func importStatistics() {
+        guard let window else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .OK, let url = panel.url else { return }
+            panel.orderOut(nil)
+            do {
+                let new = try HistoryStore.read(url)
+                self.confirm("Replace the statistics on this Mac?",
+                             "What BatteryBro has learned here is replaced with the file. This cannot be undone.",
+                             button: "Replace") { self.replaceStatistics(with: new) }
+            } catch {
+                self.report(error, "The file could not be imported")
+            }
+        }
+    }
+
+    private func resetStatistics() {
+        confirm("Reset the statistics of both halves?",
+                "BatteryBro forgets everything it has learned and starts again. This cannot be undone, but you can export the statistics first.",
+                button: "Reset") { [weak self] in self?.replaceStatistics(with: [:]) }
+    }
+
+    private func replaceStatistics(with new: [String: History]) {
+        store.replace(with: new)
+        let readings = halves.compactMapValues(\.reading)
+        halves = [:]
+        for id in Dongle.halfReportIDs { usage[id] = UsageModel(store[id]) }
+        // Show the current levels again, now by the new history.
+        for (id, reading) in readings { update(id, reading) }
+        updateStatistics()
+    }
+
+    private func confirm(_ title: String, _ text: String, button: String, _ action: @escaping () -> Void) {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        alert.addButton(withTitle: button).hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { action() } }
+    }
+
+    private func report(_ error: Error, _ title: String) {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = error.localizedDescription
+        alert.beginSheetModal(for: window)
     }
 
     private func showStatistics() {
         updateStatistics()
         if window == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: StatisticsView(model: statistics)))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: StatisticsView(model: statistics, actions: .init(
+                export: { [weak self] in self?.exportStatistics() },
+                importFile: { [weak self] in self?.importStatistics() },
+                reset: { [weak self] in self?.resetStatistics() }))))
             window.title = "BatteryBro Statistics"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false

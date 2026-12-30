@@ -13,7 +13,7 @@
 - A battery for each half with the percentage inside. It turns green with a bolt while charging, and red when low.
 - The levels in the menu bar, or only an icon. Both turn red when a half is low.
 - Low battery notifications: below 5–50%, for either half or only when both are low, repeated every 30 minutes to once a day. They say which half is low.
-- Statistics for each half: battery health, days per charge, days left and time to a full charge.
+- Statistics for each half: battery health, days per charge, days left and time to a full charge. They can be moved to another Mac.
 - Open at login.
 
 The levels move in steps of 5%, because the voltage they come from is too rough for single percents.
@@ -25,7 +25,7 @@ BatteryBro reads only the battery interfaces of the dongle, never its keyboard i
 Click the menu bar icon, then **Statistics…**
 
 <p align="center">
-  <img src="docs/statistics.png" alt="The Statistics window with sample data: battery health, days per charge, days left and time to full charge for each half" width="560">
+  <img src="docs/statistics.png" alt="The Statistics window with sample data: battery health, days per charge, days left and time to full charge for each half, with Export, Import and Reset buttons" width="560">
 </p>
 
 BatteryBro learns these from how each half drains and charges. Until it has seen enough, a figure says **Learning…** and what it still needs.
@@ -45,7 +45,11 @@ Limits:
 - Unplugging a half just before it is full can count as a full charge.
 - The estimates are tested with a simulated battery. They have not been compared with measurements of a real one yet.
 
-The history is kept in `~/Library/Application Support/BatteryBro/history.json`. Delete that file while BatteryBro is closed to start over, for example after replacing a battery.
+To move the statistics to a new Mac, click **Export…** on the old one and **Import…** on the new one. An import replaces what the new Mac has learned so far. Your settings are not part of the file, so turn on **Swap left and right** again if you need it.
+
+**Reset…** forgets the statistics of both halves, for example after replacing the batteries.
+
+The history is kept in `~/Library/Application Support/BatteryBro/history.json`.
 
 ## Firmware
 
@@ -74,19 +78,26 @@ BatteryBro looks for ZMK's default USB IDs (1D50:615E). It has only been tested 
 
 ## Install
 
-Requires macOS 13 or later and the Xcode command line tools.
+Requires macOS 13 or later, on Apple silicon or Intel.
+
+1. Download `BatteryBro.zip` from the [latest release](https://github.com/wlo2/BatteryBro/releases/latest), unzip it and move BatteryBro to Applications.
+2. The app is not notarized by Apple, so macOS blocks it the first time. Open **System Settings → Privacy & Security** and click **Open Anyway**, or run:
 
 ```bash
-./build.sh
+xattr -dr com.apple.quarantine /Applications/BatteryBro.app
 ```
 
-Move `build/BatteryBro.app` to Applications and open it. If the icon is hidden behind the notch, open the app again to show the panel.
+If the icon is hidden behind the notch, open the app again to show the panel.
 
 If macOS refuses **Open at login**, remove BatteryBro from Login Items in System Settings and try again.
 
 ## Development
 
+Needs the Xcode command line tools.
+
 ```bash
+./build.sh          # builds build/BatteryBro.app
+./build.sh release  # the same for Apple silicon and Intel, plus build/BatteryBro.zip
 ./build.sh test     # tests, including a simulated battery
 ./build.sh preview  # draws the interface with sample data to build/*.png
 build/BatteryBro.app/Contents/MacOS/BatteryBro --watch 10  # prints the raw reports

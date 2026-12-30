@@ -58,10 +58,18 @@ struct HalfStatistics: Identifiable {
 
 final class StatisticsModel: ObservableObject {
     @Published var halves: [HalfStatistics] = []
+    @Published var isEmpty = true
 }
 
 struct StatisticsView: View {
+    struct Actions {
+        var export = {}
+        var importFile = {}
+        var reset = {}
+    }
+
     @ObservedObject var model: StatisticsModel
+    let actions: Actions
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -89,6 +97,17 @@ struct StatisticsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Export…", action: actions.export)
+                    .disabled(model.isEmpty)
+                    .help("Save the statistics to a file, for example to move them to a new Mac")
+                Button("Import…", action: actions.importFile)
+                    .help("Replace the statistics with an exported file")
+                Spacer()
+                Button("Reset…", action: actions.reset)
+                    .disabled(model.isEmpty)
+                    .help("Forget everything and start learning again")
+            }
             Text("gggggJJJJJJJJJJJJJEEEEEEEBBBBbbbBDDDDDDDDdddddddDDDDT Industries 2026")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
