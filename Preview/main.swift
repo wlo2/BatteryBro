@@ -1,6 +1,7 @@
 import SwiftUI
 
-// Draws the menu bar title, the menu rows and the statistics window with sample data, in light and dark.
+// Draws the menu bar title, the panel and the statistics window with sample data: preview-light.png and
+// preview-dark.png show them in several states, panel.png and statistics.png are for the README.
 _ = NSApplication.shared
 
 func half(_ level: Int, charging: Bool = false) -> Half {
@@ -44,24 +45,24 @@ starting.halves = [
     statistics("Right", half(41), History()),
 ]
 
-struct Rows: View {
-    let halves: [(String, Half)]
+func panel(_ halves: [Half], _ edit: (Preferences, PanelStatus) -> Void = { _, _ in }) -> some View {
+    let preferences = Preferences(UserDefaults(suiteName: "local.batterybro.preview")!)
+    preferences.alerts = AlertSettings()
+    let status = PanelStatus()
+    status.halves = zip(["Left", "Right"], halves).map { PanelStatus.Side(name: $0, half: $1) }
+    edit(preferences, status)
+    return PanelView(status: status, preferences: preferences, actions: .init())
+}
+
+struct MenuBar: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 24) {
             Image(nsImage: Icons.split())
             Image(nsImage: Icons.split(color: .systemRed))
-            ForEach(halves.indices, id: \.self) { index in
-                let half = halves[index].1
-                HStack {
-                    Image(nsImage: Icons.battery(level: half.shown!, charging: half.isCharging, color: half.isLow(below: 15) ? .systemRed : nil))
-                    Text("\(halves[index].0): \(half.long)")
-                }
-            }
             TitleView(title: MenuBarTitle.make([("Left", half(12)), ("Right", half(41, charging: true))], lowBelow: 15))
                 .frame(width: 140, height: 20)
         }
         .padding(16)
-        .frame(width: 190, alignment: .leading)
     }
 }
 
@@ -71,33 +72,40 @@ struct TitleView: NSViewRepresentable {
     func updateNSView(_ view: NSTextField, context: Context) {}
 }
 
-let sheet = HStack(alignment: .top, spacing: 0) {
-    Rows(halves: [("Left", half(12)), ("Right", half(41, charging: true)), ("Full", half(100)), ("Half", half(50)),
-                  ("Low", half(5, charging: true)), ("Full", half(100, charging: true))])
-    StatisticsView(model: learned)
-    StatisticsView(model: starting)
+var off = half(32)
+off.update(Reading(level: 0, charging: false), estimate: 0)
+
+let sheet = VStack(alignment: .leading, spacing: 0) {
+    MenuBar()
+    HStack(alignment: .top, spacing: 0) {
+        panel([half(32), half(41, charging: true)]) { $1.openAtLogin = true }
+        panel([half(8), half(100)]) { $1.alertsBlocked = true; $1.loginRefused = true }
+        panel([off, Half()]) { preferences, _ in preferences.alerts.enabled = false }
+        panel([])
+    }
+    HStack(alignment: .top, spacing: 0) {
+        StatisticsView(model: learned)
+        StatisticsView(model: starting)
+    }
 }
 .fixedSize()
 
-var images: [NSBitmapImageRep] = []
-for name in [NSAppearance.Name.aqua, .darkAqua] {
-    let view = NSHostingView(rootView: sheet.background(Color(nsColor: .windowBackgroundColor)))
+func draw(_ view: some View, _ appearance: NSAppearance.Name, to name: String) throws {
+    let host = NSHostingView(rootView: view.environment(\.controlActiveState, .key).background(Color(nsColor: .windowBackgroundColor)))
     let window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
-    window.appearance = NSAppearance(named: name)
-    window.contentView = view
-    view.frame = NSRect(origin: .zero, size: view.fittingSize)
-    window.setContentSize(view.fittingSize)
-    view.layoutSubtreeIfNeeded()
+    window.appearance = NSAppearance(named: appearance)
+    window.contentView = host
+    window.setContentSize(host.fittingSize)
+    host.layoutSubtreeIfNeeded()
     RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
-    let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
-    view.cacheDisplay(in: view.bounds, to: image)
-    images.append(image)
+    let image = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+    host.cacheDisplay(in: host.bounds, to: image)
+    try image.representation(using: .png, properties: [:])!
+        .write(to: URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent(name))
 }
-let size = images[0].size
-let result = NSImage(size: NSSize(width: size.width, height: size.height * 2), flipped: false) { _ in
-    images[0].draw(in: NSRect(x: 0, y: size.height, width: size.width, height: size.height))
-    images[1].draw(in: NSRect(origin: .zero, size: size))
-    return true
-}
-let bitmap = NSBitmapImageRep(data: result.tiffRepresentation!)!
-try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[1]))
+
+try draw(sheet, .aqua, to: "preview-light.png")
+try draw(sheet, .darkAqua, to: "preview-dark.png")
+try draw(panel([half(32), half(41, charging: true)]) { $1.openAtLogin = true }, .darkAqua, to: "panel.png")
+try draw(StatisticsView(model: learned), .darkAqua, to: "statistics.png")
+UserDefaults.standard.removePersistentDomain(forName: "local.batterybro.preview")

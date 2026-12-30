@@ -1,120 +1,36 @@
 import AppKit
 import SwiftUI
 
-/// The histories of both halves, by report ID, kept between launches.
-final class HistoryStore {
-    private static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("BatteryBro")
-    private let file = HistoryStore.folder.appendingPathComponent("history.json")
-    private(set) var histories: [String: History] = [:]
-    private var lastSave = Date.distantPast
-
-    init() {
-        guard let data = try? Data(contentsOf: file) else { return }
-        do {
-            histories = try JSONDecoder().decode([String: History].self, from: data)
-        } catch {
-            // Keep the unreadable file rather than overwriting months of data.
-            NSLog("BatteryBro: unreadable history: \(error)")
-            let backup = HistoryStore.folder.appendingPathComponent("history-\(Int(Date().timeIntervalSince1970)).json")
-            try? FileManager.default.moveItem(at: file, to: backup)
-        }
-    }
-
-    subscript(id: UInt8) -> History { histories[String(id)] ?? History() }
-
-    func record(_ reading: Reading, for id: UInt8, at now: Date) {
-        let isNew = histories[String(id), default: History()].record(reading, at: now)
-        if isNew || now.timeIntervalSince(lastSave) > 1800 { save(at: now) }
-    }
-
-    func save(at now: Date = Date()) {
-        lastSave = now
-        do {
-            try FileManager.default.createDirectory(at: HistoryStore.folder, withIntermediateDirectories: true)
-            try JSONEncoder().encode(histories).write(to: file, options: .atomic)
-        } catch {
-            NSLog("BatteryBro: could not save the history: \(error)")
-        }
-    }
-}
-
-/// A menu item that runs a closure.
-final class ActionItem: NSMenuItem {
-    private let run: () -> Void
-
-    init(_ title: String, on: Bool = false, run: @escaping () -> Void) {
-        self.run = run
-        super.init(title: title, action: #selector(runAction), keyEquivalent: "")
-        target = self
-        state = on ? .on : .off
-    }
-
-    required init(coder: NSCoder) { fatalError("not used") }
-
-    @objc private func runAction() { run() }
-}
-
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let popover = NSPopover()
+    private var popoverClosedAt: TimeInterval = 0
     private let source = HIDSource()
     private let store = HistoryStore()
     private let notifier = Notifier()
+    private let preferences = Preferences()
+    private let status = PanelStatus()
     private let statistics = StatisticsModel()
     private var window: NSWindow?
     private var halves: [UInt8: Half] = [:]
     private var usage: [UInt8: UsageModel] = [:]
     private var timer: Timer?
 
-    // MARK: Settings
-
-    /// Which half was paired first is up to the dongle, so the user can swap them.
-    private var swapped: Bool {
-        get { UserDefaults.standard.bool(forKey: "swapped") }
-        set { UserDefaults.standard.set(newValue, forKey: "swapped") }
-    }
-
-    private var iconOnly: Bool {
-        get { UserDefaults.standard.bool(forKey: "iconOnly") }
-        set { UserDefaults.standard.set(newValue, forKey: "iconOnly") }
-    }
-
-    private var alerts: AlertSettings {
-        get { load("alerts") ?? AlertSettings() }
-        set { save(newValue, "alerts") }
-    }
-
-    private var schedule: AlertSchedule {
-        get { load("alertSchedule") ?? AlertSchedule() }
-        set { save(newValue, "alertSchedule") }
-    }
-
-    private func load<T: Decodable>(_ key: String) -> T? {
-        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
-    }
-
-    private func save<T: Encodable>(_ value: T, _ key: String) {
-        UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: key)
-    }
-
-    // MARK: Updates
-
     private var sides: [(name: String, id: UInt8, half: Half)] {
-        let ids = swapped ? Dongle.halfReportIDs.reversed() : Dongle.halfReportIDs
+        let ids = preferences.swapped ? Dongle.halfReportIDs.reversed() : Dongle.halfReportIDs
         return zip(["Left", "Right"], ids).map { ($0, $1, halves[$1] ?? Half()) }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let menu = NSMenu()
-        menu.delegate = self
-        item.menu = menu
+        setUpPanel()
+        setUpMenu()
         for id in Dongle.halfReportIDs { usage[id] = UsageModel(store[id]) }
 
         source.onReport = { [weak self] id, reading in self?.update(id, reading) }
         source.onDevicesChanged = { [weak self] in
             guard let self else { return }
             if self.source.devices.isEmpty { self.halves = [:] }
-            self.updateTitle()
+            self.show()
         }
         source.start()
 
@@ -122,128 +38,131 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.source.refresh() }
-        if alerts.enabled { notifier.prepare() }
-        updateTitle()
+
+        notifier.onPermission = { [weak self] allowed in self?.status.alertsBlocked = !allowed }
+        if preferences.alerts.enabled { notifier.prepare() }
+        preferences.onChange = { [weak self] in
+            // The new value is in place only after the change has been announced.
+            DispatchQueue.main.async { self?.preferencesChanged() }
+        }
+        show()
     }
 
     func applicationWillTerminate(_ notification: Notification) { store.save() }
+
+    /// Opening the app again shows the panel, in case the icon is hidden behind the notch.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !popover.isShown { togglePanel() }
+        return false
+    }
+
+    // MARK: Updates
 
     private func update(_ id: UInt8, _ reading: Reading) {
         let old = halves[id]?.reading
         store.record(reading, for: id, at: Date())
         if old != reading { usage[id] = UsageModel(store[id]) }
         halves[id, default: Half()].update(reading, estimate: usage[id]!.percent(atLevel: reading.level))
-        updateTitle()
+        show()
         sendAlertIfDue()
-        if window?.isVisible == true { updateStatistics() }
+    }
+
+    private func preferencesChanged() {
+        if preferences.alerts.enabled { notifier.prepare() }
+        show()
+        sendAlertIfDue()
     }
 
     private func sendAlertIfDue() {
         // At launch, wait until both halves have been read, so one notification covers both.
         guard halves.count == Dongle.halfReportIDs.count else { return }
-        let settings = alerts
+        let settings = preferences.alerts
         let low = Set(sides.filter { $0.half.isLow(below: settings.below) }.map(\.id))
-        var schedule = schedule
-        let due = schedule.due(low: low, settings: settings, at: Date())
+        let due = preferences.schedule.due(low: low, settings: settings, at: Date())
         guard !due.isEmpty else { return }
-        self.schedule = schedule
         let text = AlertText(sides.filter { due.contains($0.id) }.map { ($0.name, $0.half.short) })
         notifier.send(title: text.title, body: text.body)
     }
 
-    private func updateTitle() {
-        guard let button = item.button else { return }
-        let limit = alerts.below
+    /// Brings the menu bar, the panel and the statistics up to date.
+    private func show() {
+        let limit = preferences.alerts.below
         let noData = source.devices.isEmpty
+        let named = sides.map { (name: $0.name, half: $0.half) }
+        status.halves = noData ? [] : named.map { PanelStatus.Side(name: $0.name, half: $0.half) }
+        if window?.isVisible == true { updateStatistics() }
+
+        guard let button = item.button else { return }
         button.appearsDisabled = noData
-        if iconOnly || noData {
-            button.image = Icons.split(color: sides.contains { $0.half.isLow(below: limit) } ? .systemRed : nil)
+        if preferences.iconOnly || noData {
+            button.image = Icons.split(color: named.contains { $0.half.isLow(below: limit) } ? .systemRed : nil)
             button.attributedTitle = NSAttributedString()
         } else {
             button.image = nil
-            button.attributedTitle = MenuBarTitle.make(sides.map { ($0.name, $0.half) }, lowBelow: limit)
+            button.attributedTitle = MenuBarTitle.make(named, lowBelow: limit)
         }
         button.toolTip = noData ? "No battery data from the dongle"
-            : sides.map { "\($0.name): \($0.half.long)" + ($0.half.isCharging ? ", charging" : "") }.joined(separator: "\n")
+            : named.map { "\($0.name): \($0.half.long)" + ($0.half.isCharging ? ", charging" : "") }.joined(separator: "\n")
         button.setAccessibilityLabel("BatteryBro, " + (button.toolTip ?? ""))
     }
 
-    // MARK: Menu
+    // MARK: Panel
 
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-        if source.devices.isEmpty {
-            menu.addItem(withTitle: "No battery data from the dongle", action: nil, keyEquivalent: "")
-        } else {
-            for side in sides {
-                // Items without an action are grayed out, so these open the statistics too.
-                let row = ActionItem("\(side.name): \(side.half.long)") { [weak self] in self?.showStatistics() }
-                row.image = Icons.battery(
-                    level: side.half.isOn ? side.half.shown ?? 0 : 0, charging: side.half.isCharging,
-                    color: side.half.isLow(below: alerts.below) ? .systemRed : nil)
-                if side.half.isCharging { row.setAccessibilityLabel(row.title + ", charging") }
-                menu.addItem(row)
-            }
-        }
-        menu.addItem(.separator())
-        menu.addItem(ActionItem("Statistics…") { [weak self] in self?.showStatistics() })
-        menu.addItem(.separator())
-        menu.addItem(ActionItem("Show Only the Icon in the Menu Bar", on: iconOnly) { [weak self] in
-            self?.iconOnly.toggle()
-            self?.updateTitle()
-        })
-        menu.addItem(withTitle: "Low Battery Notifications", action: nil, keyEquivalent: "").submenu = alertMenu()
-        menu.addItem(ActionItem("Swap Left and Right", on: swapped) { [weak self] in
-            self?.swapped.toggle()
-            self?.updateTitle()
-            self?.updateStatistics()
-        })
-        menu.addItem(ActionItem("Open at Login", on: LoginItem.isEnabled) { LoginItem.toggle() })
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit BatteryBro", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    private func setUpPanel() {
+        item.button?.target = self
+        item.button?.action = #selector(togglePanel)
+        let panel = NSHostingController(rootView: PanelView(status: status, preferences: preferences, actions: .init(
+            setOpenAtLogin: { [weak self] in self?.status.openAtLogin = LoginItem.setEnabled($0) },
+            openLoginItems: LoginItem.openSettings,
+            openNotificationSettings: Notifier.openSettings,
+            sendTest: { [weak self] in
+                guard let self else { return }
+                let text = AlertText(self.sides.map { ($0.name, $0.half.short) })
+                self.notifier.send(title: "Test notification", body: text.body)
+            },
+            openStatistics: { [weak self] in
+                self?.popover.performClose(nil)
+                self?.showStatistics()
+            })))
+        panel.sizingOptions = .preferredContentSize
+        popover.contentViewController = panel
+        popover.behavior = .transient
+        popover.delegate = self
     }
 
-    private func alertMenu() -> NSMenu {
+    func popoverWillClose(_ notification: Notification) {
+        popoverClosedAt = ProcessInfo.processInfo.systemUptime
+    }
+
+    @objc private func togglePanel() {
+        guard let button = item.button else { return }
+        if popover.isShown {
+            popover.performClose(nil)
+        } else if ProcessInfo.processInfo.systemUptime - popoverClosedAt > 0.08 {
+            // A click on the icon is also a click outside the panel, and macOS may close the panel
+            // just before the click gets here. Such a click must not open it again.
+            status.openAtLogin = LoginItem.isEnabled
+            status.loginRefused = false
+            notifier.checkPermission()
+            source.refresh()
+            NSApp.activate(ignoringOtherApps: true)
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            popover.contentViewController?.view.window?.makeKey()
+        }
+    }
+
+    /// Never visible for a menu bar app, but it makes these keys work in its windows.
+    private func setUpMenu() {
         let menu = NSMenu()
-        let settings = alerts
-        menu.addItem(ActionItem("Notify Me", on: settings.enabled) { [weak self] in
-            self?.change { $0.enabled.toggle() }
-            if self?.alerts.enabled == true { self?.notifier.prepare() }
-        })
-        if settings.enabled, notifier.isBlocked {
-            menu.addItem(ActionItem("Blocked by macOS: Open Settings…") { Notifier.openSettings() })
+        for (title, name, action, key) in [
+            ("BatteryBro", "Quit BatteryBro", #selector(NSApplication.terminate(_:)), "q"),
+            ("Window", "Close", #selector(NSWindow.performClose(_:)), "w"),
+        ] {
+            let submenu = NSMenu(title: title)
+            submenu.addItem(withTitle: name, action: action, keyEquivalent: key)
+            menu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = submenu
         }
-        menu.addItem(.separator())
-
-        func choice<T: Equatable>(_ title: String, _ key: WritableKeyPath<AlertSettings, T>, _ options: [(String, T)]) {
-            let submenu = NSMenu()
-            for (name, value) in options {
-                submenu.addItem(ActionItem(name, on: settings[keyPath: key] == value) { [weak self] in
-                    self?.change { $0[keyPath: key] = value }
-                })
-            }
-            let current = options.first { $0.1 == settings[keyPath: key] }?.0 ?? ""
-            menu.addItem(withTitle: "\(title): \(current)", action: nil, keyEquivalent: "").submenu = submenu
-        }
-        choice("When Below", \.below, stride(from: 5, through: 50, by: 5).map { ("\($0)%", $0) })
-        choice("For", \.needsBoth, [("Either Half", false), ("Both Halves", true)])
-        choice("Repeat Every", \.repeatHours, [
-            ("30 Minutes", 0.5), ("Hour", 1), ("2 Hours", 2), ("4 Hours", 4), ("8 Hours", 8), ("Day", 24),
-        ])
-        menu.addItem(.separator())
-        menu.addItem(ActionItem("Send a Test Notification") { [weak self] in
-            guard let self else { return }
-            self.notifier.prepare()
-            let text = AlertText(self.sides.map { ($0.name, $0.half.short) })
-            self.notifier.send(title: "Test notification", body: text.body)
-        })
-        return menu
-    }
-
-    private func change(_ edit: (inout AlertSettings) -> Void) {
-        edit(&alerts)
-        updateTitle()
-        sendAlertIfDue()
+        NSApp.mainMenu = menu
     }
 
     // MARK: Statistics

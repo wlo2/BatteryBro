@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Builds build/BatteryBro.app (./build.sh), runs the tests (./build.sh test)
-# or draws the interface with sample data to build/preview.png (./build.sh preview).
+# or draws the interface with sample data to build/*.png (./build.sh preview).
 set -eu
 cd "$(dirname "$0")"
 mkdir -p build
@@ -10,8 +10,8 @@ test)
     exec build/tests
     ;;
 preview)
-    swiftc -o build/preview Sources/{Battery,Estimates,Icons,MenuBarTitle,Statistics}.swift Preview/main.swift
-    exec build/preview build/preview.png
+    swiftc -o build/preview Sources/{Battery,Estimates,Alerts,Icons,MenuBarTitle,Preferences,PanelView,Statistics}.swift Preview/main.swift
+    exec build/preview build
     ;;
 esac
 app=build/BatteryBro.app

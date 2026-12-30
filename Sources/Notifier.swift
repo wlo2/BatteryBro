@@ -4,7 +4,8 @@ import UserNotifications
 /// Sends notifications and knows whether macOS lets them through.
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
-    private(set) var isBlocked = false
+    /// Called on the main queue with whether macOS lets notifications through.
+    var onPermission: (Bool) -> Void = { _ in }
 
     override init() {
         super.init()
@@ -15,7 +16,14 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     func prepare() {
         center.requestAuthorization(options: [.alert, .sound]) { granted, error in
             if let error { NSLog("BatteryBro: notifications refused: \(error.localizedDescription)") }
-            DispatchQueue.main.async { self.isBlocked = !granted }
+            DispatchQueue.main.async { self.onPermission(granted) }
+        }
+    }
+
+    /// Notices a change made in System Settings. Before the first question, nothing is blocked.
+    func checkPermission() {
+        center.getNotificationSettings { settings in
+            DispatchQueue.main.async { self.onPermission(settings.authorizationStatus != .denied) }
         }
     }
 
