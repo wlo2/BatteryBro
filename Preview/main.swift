@@ -34,6 +34,7 @@ func statistics(_ name: String, _ half: Half, _ history: History) -> HalfStatist
                    usage: UsageModel(history), charge: ChargeModel(history), now: Date())
 }
 
+let version = NSDictionary(contentsOfFile: "Info.plist")!["CFBundleShortVersionString"] as! String
 let learned = StatisticsModel()
 learned.halves = [
     statistics("Left", half(32), history(cycles: 7, days: 12, chargeHours: 1.8, wear: 0.015, last: 32)),
@@ -86,8 +87,8 @@ let sheet = VStack(alignment: .leading, spacing: 0) {
         panel([])
     }
     HStack(alignment: .top, spacing: 0) {
-        StatisticsView(model: learned, actions: .init())
-        StatisticsView(model: starting, actions: .init())
+        StatisticsView(model: learned, actions: .init(), version: version)
+        StatisticsView(model: starting, actions: .init(), version: version)
     }
 }
 .fixedSize()
@@ -110,7 +111,7 @@ try draw(sheet, .aqua, to: "preview-light.png")
 try draw(sheet, .darkAqua, to: "preview-dark.png")
 
 // The README shows the statistics in their real window, on a transparent background.
-let window = NSWindow(contentViewController: NSHostingController(rootView: StatisticsView(model: learned, actions: .init())))
+let window = NSWindow(contentViewController: NSHostingController(rootView: StatisticsView(model: learned, actions: .init(), version: version)))
 window.title = "BatteryBro Statistics"
 window.styleMask = [.titled, .closable]
 window.appearance = NSAppearance(named: .darkAqua)

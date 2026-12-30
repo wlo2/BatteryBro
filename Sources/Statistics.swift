@@ -70,6 +70,7 @@ struct StatisticsView: View {
 
     @ObservedObject var model: StatisticsModel
     let actions: Actions
+    var version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -108,10 +109,13 @@ struct StatisticsView: View {
                     .disabled(model.isEmpty)
                     .help("Forget everything and start learning again")
             }
-            Text("gggggJJJJJJJJJJJJJEEEEEEEBBBBbbbBDDDDDDDDdddddddDDDDT Industries 2026")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .frame(maxWidth: .infinity)
+            VStack(spacing: 4) {
+                Link("v\(version) · GitHub", destination: URL(string: "https://github.com/wlo2/BatteryBro")!)
+                Text("gggggJJJJJJJJJJJJJEEEEEEEBBBBbbbBDDDDDDDDdddddddDDDDT Industries 2026")
+                    .foregroundStyle(.tertiary)
+            }
+            .font(.caption2)
+            .frame(maxWidth: .infinity)
         }
         .padding(22)
         .frame(width: 560)
