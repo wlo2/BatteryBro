@@ -91,3 +91,7 @@ If macOS refuses **Open at login**, remove BatteryBro from Login Items in System
 ./build.sh preview  # draws the interface with sample data to build/*.png
 build/BatteryBro.app/Contents/MacOS/BatteryBro --watch 10  # prints the raw reports
 ```
+
+## License
+
+GPL-3.0, see [LICENSE](LICENSE).
