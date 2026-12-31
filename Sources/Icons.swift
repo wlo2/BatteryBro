@@ -3,7 +3,8 @@ import AppKit
 /// The app's icons, drawn from simple shapes. Without a color they are template
 /// images, which macOS tints to suit the menu.
 enum Icons {
-    /// The menu bar icon: a battery split in two.
+    /// The menu bar icon: a battery split in two. The app icon has the same shape, in
+    /// Icon/AppIcon.icon/Assets/battery.svg.
     static func split(color: NSColor? = nil) -> NSImage {
         image(NSSize(width: 18, height: 18), color) {
             let battery = rounded(0.5, 4, 15, 10, 2.5)

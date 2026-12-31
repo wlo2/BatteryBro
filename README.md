@@ -93,13 +93,14 @@ If macOS refuses **Open at login**, remove BatteryBro from Login Items in System
 
 ## Development
 
-Needs the Xcode command line tools.
+Needs the Xcode command line tools, or all of Xcode to change the app icon.
 
 ```bash
 ./build.sh          # builds build/BatteryBro.app
 ./build.sh release  # the same, plus build/BatteryBro.zip
 ./build.sh test     # tests, including a simulated battery
 ./build.sh preview  # draws the interface with sample data to build/*.png
+./build.sh icon     # compiles Icon/AppIcon.icon after a change
 build/BatteryBro.app/Contents/MacOS/BatteryBro --watch 10  # prints the raw reports
 ```
 
