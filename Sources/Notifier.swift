@@ -27,13 +27,13 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    func send(title: String, body: String) {
+    /// The same identifier replaces the previous notification instead of piling up.
+    func send(_ identifier: String = "low-battery", title: String, body: String) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
-        // The same identifier replaces the previous warning instead of piling up.
-        center.add(UNNotificationRequest(identifier: "low-battery", content: content, trigger: nil)) { error in
+        center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil)) { error in
             if let error { NSLog("BatteryBro: notification failed: \(error.localizedDescription)") }
         }
     }

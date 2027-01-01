@@ -13,6 +13,7 @@
 - A battery for each half with the percentage inside. It turns green with a bolt while charging, and red when low.
 - The levels in the menu bar, or only an icon. Both turn red when a half is low.
 - Low battery notifications: below 5–50%, for either half or only when both are low, repeated every 30 minutes to once a day. They say which half is low.
+- A notification when a half is fully charged, which is when its charger stops. Unplugging it just before that can also trigger it.
 - Statistics for each half: battery health, days per charge, days left and time to a full charge. They can be moved to another Mac.
 - Open at login.
 

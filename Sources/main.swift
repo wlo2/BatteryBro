@@ -43,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         ) { [weak self] _ in self?.source.refresh() }
 
         notifier.onPermission = { [weak self] allowed in self?.status.alertsBlocked = !allowed }
-        if preferences.alerts.enabled { notifier.prepare() }
+        if preferences.wantsNotifications { notifier.prepare() }
         preferences.onChange = { [weak self] in
             // The new value is in place only after the change has been announced.
             DispatchQueue.main.async { self?.preferencesChanged() }
@@ -77,10 +77,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         halves[id, default: Half()].update(reading, estimate: usage[id]!.percent(atLevel: reading.level))
         show()
         sendAlertIfDue()
+        if preferences.chargedSchedule.isDue(id, from: old, to: reading), preferences.chargedAlerts,
+           let name = sides.first(where: { $0.id == id })?.name {
+            notifier.send("charged-\(id)", title: "\(name) half is charged", body: "You can unplug it.")
+        }
     }
 
     private func preferencesChanged() {
-        if preferences.alerts.enabled { notifier.prepare() }
+        if preferences.wantsNotifications { notifier.prepare() }
         show()
         sendAlertIfDue()
     }

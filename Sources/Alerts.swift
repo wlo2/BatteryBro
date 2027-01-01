@@ -25,6 +25,23 @@ struct AlertSchedule: Codable, Equatable {
     }
 }
 
+/// Decides when to say that a half is charged. The charger only says that it stopped, so a half
+/// unplugged just before it is full also counts.
+struct ChargedSchedule: Codable, Equatable {
+    /// A full cell ends up slightly below the 4.2 V that ZMK calls 100%.
+    static let full = 95
+    static let used = 90
+    /// The halves that were announced and have not been used much since. Plugging a full half in
+    /// again makes the charger start and stop, which is not news.
+    private(set) var announced: Set<UInt8> = []
+
+    mutating func isDue(_ id: UInt8, from old: Reading?, to new: Reading) -> Bool {
+        if !new.isOff, new.level < ChargedSchedule.used { announced.remove(id) }
+        guard old?.charging == true, !new.charging, new.level >= ChargedSchedule.full else { return false }
+        return announced.insert(id).inserted
+    }
+}
+
 /// The wording of a warning, which always names the halves it is about.
 struct AlertText: Equatable {
     let title: String

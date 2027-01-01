@@ -65,6 +65,35 @@ check(schedule.due(low: [left, right], settings: settings, at: at(9)).isEmpty, "
 check(AlertText([("Left", "10%")]).title == "Left half is low" && AlertText([("Left", "10%")]).body == "About 10% left.", "text for one half")
 check(AlertText([("Left", "10%"), ("Right", "15%")]).body == "Left: 10%, Right: 15%", "text for both halves")
 
+let low = Reading(level: 40, charging: true), topUp = Reading(level: 100, charging: true)
+let done = Reading(level: 98, charging: false)
+var charged = ChargedSchedule()
+check(!charged.isDue(left, from: low, to: topUp), "not charged while the charger still runs at 100%")
+check(charged.isDue(left, from: topUp, to: done), "charged when the charger stops at the top")
+check(!charged.isDue(left, from: done, to: done), "charged is said once")
+check(!charged.isDue(left, from: topUp, to: done), "not again after plugging a full half in again")
+check(!charged.isDue(left, from: done, to: Reading(level: 0, charging: false)) && !charged.isDue(left, from: topUp, to: done),
+      "not again after switching a full half off and on")
+check(charged.isDue(right, from: low, to: done), "the other half is separate, also when its level stood still while charging")
+check(!charged.isDue(left, from: done, to: Reading(level: 89, charging: false)) && charged.isDue(left, from: topUp, to: done),
+      "charged again after some use")
+charged = ChargedSchedule()
+check(!charged.isDue(left, from: low, to: Reading(level: 60, charging: false)), "unplugged early is not charged")
+check(!charged.isDue(left, from: nil, to: done) && !charged.isDue(left, from: Reading(level: 0, charging: false), to: full),
+      "a full half that connects has not just been charged")
+
+let defaults = UserDefaults(suiteName: "local.batterybro.tests")!
+defaults.removePersistentDomain(forName: "local.batterybro.tests")
+defaults.set(Data(#"{"enabled":false,"repeatHours":8,"below":20,"needsBoth":true}"#.utf8), forKey: "alerts")
+let updated = Preferences(defaults)
+check(updated.chargedAlerts && updated.wantsNotifications, "charged notifications are on by default, also after an update")
+check(updated.alerts == AlertSettings(enabled: false, below: 20, repeatHours: 8, needsBoth: true), "an update keeps the low battery settings")
+updated.chargedAlerts = false
+_ = updated.chargedSchedule.isDue(left, from: topUp, to: done)
+check(!Preferences(defaults).chargedAlerts && !Preferences(defaults).wantsNotifications, "turning them off is kept after a restart")
+check(Preferences(defaults).chargedSchedule.announced == [left], "what was announced is kept after a restart")
+defaults.removePersistentDomain(forName: "local.batterybro.tests")
+
 // MARK: A simulated cell
 
 /// Drains evenly over `days` and charges in `chargeHours`. Its voltage curve is not the typical

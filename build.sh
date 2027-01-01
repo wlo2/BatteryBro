@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 mkdir -p build
 case "${1:-}" in
 test)
-    swiftc -o build/tests Sources/{Battery,Estimates,Alerts,HistoryStore}.swift Tests/main.swift
+    swiftc -o build/tests Sources/{Battery,Estimates,Alerts,HistoryStore,Preferences}.swift Tests/main.swift
     exec build/tests
     ;;
 preview)

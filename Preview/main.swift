@@ -51,6 +51,7 @@ starting.halves = [
 func panel(_ halves: [Half], _ edit: (Preferences, PanelStatus) -> Void = { _, _ in }) -> some View {
     let preferences = Preferences(UserDefaults(suiteName: "local.batterybro.preview")!)
     preferences.alerts = AlertSettings()
+    preferences.chargedAlerts = true
     let status = PanelStatus()
     status.halves = zip(["Left", "Right"], halves).map { PanelStatus.Side(name: $0, half: $1) }
     edit(preferences, status)
@@ -83,8 +84,8 @@ let sheet = VStack(alignment: .leading, spacing: 0) {
     HStack(alignment: .top, spacing: 0) {
         panel([half(32), half(41, charging: true)]) { $1.openAtLogin = true }
         panel([half(8), half(100)]) { $1.alertsBlocked = true; $1.loginRefused = true }
-        panel([off, Half()]) { preferences, _ in preferences.alerts.enabled = false }
-        panel([half(0, charging: true), half(5)])
+        panel([off, Half()]) { preferences, _ in preferences.alerts.enabled = false; preferences.chargedAlerts = false }
+        panel([half(0, charging: true), half(5)]) { preferences, _ in preferences.alerts.enabled = false }
         panel([])
     }
     HStack(alignment: .top, spacing: 0) {

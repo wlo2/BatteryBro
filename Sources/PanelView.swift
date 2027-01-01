@@ -75,7 +75,13 @@ struct PanelView: View {
             }
             .disabled(!preferences.alerts.enabled)
             .opacity(preferences.alerts.enabled ? 1 : 0.5)
-            if preferences.alerts.enabled {
+            HStack {
+                Text("Fully Charged Notifications").font(.headline)
+                Spacer()
+                miniSwitch("Fully charged notifications", $preferences.chargedAlerts)
+            }
+            .padding(.top, 4)
+            if preferences.wantsNotifications {
                 if status.alertsBlocked {
                     warning("macOS blocks notifications from BatteryBro.", "Open Settings…", actions.openNotificationSettings)
                 } else {
