@@ -77,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         halves[id, default: Half()].update(reading, estimate: usage[id]!.percent(atLevel: reading.level))
         show()
         sendAlertIfDue()
-        if preferences.chargedSchedule.isDue(id, from: old, to: reading), preferences.chargedAlerts,
+        if preferences.chargedSchedule.isDue(id, from: old, to: halves[id]!), preferences.chargedAlerts,
            let name = sides.first(where: { $0.id == id })?.name {
             notifier.send("charged-\(id)", title: "\(name) half is charged", body: "You can unplug it.")
         }

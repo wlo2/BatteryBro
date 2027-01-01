@@ -25,19 +25,21 @@ struct AlertSchedule: Codable, Equatable {
     }
 }
 
-/// Decides when to say that a half is charged. The charger only says that it stopped, so a half
-/// unplugged just before it is full also counts.
+/// Decides when to say that a half is charged: once it shows 100%, or when its charger stops near
+/// that. The charger does not say why it stopped, so a half unplugged near 100% also counts.
 struct ChargedSchedule: Codable, Equatable {
-    /// A full cell ends up slightly below the 4.2 V that ZMK calls 100%.
+    /// A full cell can end up slightly below the 4.2 V that ZMK calls 100%.
     static let full = 95
     static let used = 90
     /// The halves that were announced and have not been used much since. Plugging a full half in
     /// again makes the charger start and stop, which is not news.
     private(set) var announced: Set<UInt8> = []
 
-    mutating func isDue(_ id: UInt8, from old: Reading?, to new: Reading) -> Bool {
-        if !new.isOff, new.level < ChargedSchedule.used { announced.remove(id) }
-        guard old?.charging == true, !new.charging, new.level >= ChargedSchedule.full else { return false }
+    mutating func isDue(_ id: UInt8, from old: Reading?, to half: Half) -> Bool {
+        guard let new = half.reading, !new.isOff else { return false }
+        if new.level < ChargedSchedule.used { announced.remove(id) }
+        guard new.charging ? half.shown == 100 : old?.charging == true && new.level >= ChargedSchedule.full
+        else { return false }
         return announced.insert(id).inserted
     }
 }

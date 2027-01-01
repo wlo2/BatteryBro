@@ -65,22 +65,24 @@ check(schedule.due(low: [left, right], settings: settings, at: at(9)).isEmpty, "
 check(AlertText([("Left", "10%")]).title == "Left half is low" && AlertText([("Left", "10%")]).body == "About 10% left.", "text for one half")
 check(AlertText([("Left", "10%"), ("Right", "15%")]).body == "Left: 10%, Right: 15%", "text for both halves")
 
-let low = Reading(level: 40, charging: true), topUp = Reading(level: 100, charging: true)
-let done = Reading(level: 98, charging: false)
+let low = Reading(level: 40, charging: true), topUp = Reading(level: 97, charging: true)
+let done = half(97)
 var charged = ChargedSchedule()
-check(!charged.isDue(left, from: low, to: topUp), "not charged while the charger still runs at 100%")
-check(charged.isDue(left, from: topUp, to: done), "charged when the charger stops at the top")
-check(!charged.isDue(left, from: done, to: done), "charged is said once")
-check(!charged.isDue(left, from: topUp, to: done), "not again after plugging a full half in again")
-check(!charged.isDue(left, from: done, to: Reading(level: 0, charging: false)) && !charged.isDue(left, from: topUp, to: done),
+check(!charged.isDue(left, from: low, to: half(93, 97, charging: true)), "not charged while it shows 95% and charges")
+check(charged.isDue(left, from: topUp, to: half(93, 97, 99, charging: true)), "charged once it shows 100%, also if the charger still runs")
+check(!charged.isDue(left, from: topUp, to: half(99, charging: true)) && !charged.isDue(left, from: topUp, to: done),
+      "charged is said once, not again when the charger stops")
+check(!charged.isDue(left, from: done.reading, to: half(99, charging: true)), "not again after plugging a full half in again")
+check(!charged.isDue(left, from: done.reading, to: half(97, 0)) && !charged.isDue(left, from: topUp, to: done),
       "not again after switching a full half off and on")
-check(charged.isDue(right, from: low, to: done), "the other half is separate, also when its level stood still while charging")
-check(!charged.isDue(left, from: done, to: Reading(level: 89, charging: false)) && charged.isDue(left, from: topUp, to: done),
+check(charged.isDue(right, from: low, to: done), "the other half is separate, and is charged when its charger stops near 100%")
+check(!charged.isDue(left, from: done.reading, to: half(89)) && charged.isDue(left, from: topUp, to: done),
       "charged again after some use")
 charged = ChargedSchedule()
-check(!charged.isDue(left, from: low, to: Reading(level: 60, charging: false)), "unplugged early is not charged")
-check(!charged.isDue(left, from: nil, to: done) && !charged.isDue(left, from: Reading(level: 0, charging: false), to: full),
-      "a full half that connects has not just been charged")
+check(!charged.isDue(left, from: low, to: half(60)), "unplugged early is not charged")
+check(!charged.isDue(left, from: nil, to: half(100)) && !charged.isDue(left, from: Reading(level: 0, charging: false), to: half(100)),
+      "a full half that connects without a charger has not just been charged")
+check(charged.isDue(left, from: nil, to: half(99, charging: true)), "charged if it already shows 100% on the charger when the app starts")
 
 let defaults = UserDefaults(suiteName: "local.batterybro.tests")!
 defaults.removePersistentDomain(forName: "local.batterybro.tests")
