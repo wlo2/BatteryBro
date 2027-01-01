@@ -16,6 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var halves: [UInt8: Half] = [:]
     private var usage: [UInt8: UsageModel] = [:]
     private var timer: Timer?
+    /// When a half came back with a doubtful 100%.
+    private var doubtfulSince: [UInt8: Date] = [:]
 
     private var sides: [(name: String, id: UInt8, half: Half)] {
         let ids = preferences.swapped ? Dongle.halfReportIDs.reversed() : Dongle.halfReportIDs
@@ -60,6 +62,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     // MARK: Updates
 
     private func update(_ id: UInt8, _ reading: Reading) {
+        if halves[id]?.isDoubtful(reading) == true {
+            guard let since = doubtfulSince[id] else {
+                doubtfulSince[id] = Date()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.source.refresh() }
+                return
+            }
+            guard Date().timeIntervalSince(since) >= 9 else { return }
+        }
+        doubtfulSince[id] = nil
         let old = halves[id]?.reading
         store.record(reading, for: id, at: Date())
         if old != reading { usage[id] = UsageModel(store[id]) }

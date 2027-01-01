@@ -31,6 +31,16 @@ check(half(78, 0).short == "–" && half(78, 0).long == "off (last seen at 80%)"
 check(half(14).isLow(below: 15) && !half(15).isLow(below: 15), "low only below the limit")
 check(!half(10, charging: true).isLow(below: 15) && !half(10, 0).isLow(below: 15), "charging or off is not low")
 
+var empty = half(78, 0)
+empty.update(Reading(level: 0, charging: true), estimate: 0)
+check(empty.isOn && empty.isCharging && empty.long == "0%" && !empty.isLow(below: 15), "an empty half on a charger is charging, not off")
+empty.update(Reading(level: 2, charging: true), estimate: 2)
+check(empty.short == "5%", "an empty half moves on with its first real level")
+let full = Reading(level: 100, charging: false)
+check(half(40, 0).isDoubtful(full), "100% from a half that was off is doubtful")
+check(!Half().isDoubtful(full) && !half(99).isDoubtful(full) && !half(40, 0).isDoubtful(Reading(level: 40, charging: false))
+    && !half(40, 0).isDoubtful(Reading(level: 100, charging: true)), "any other reading is taken at once")
+
 // MARK: Notifications
 
 let t0 = Date(timeIntervalSince1970: 1_800_000_000)
@@ -177,7 +187,8 @@ for (hour, level) in [60, 61, 60, 62, 59, 61, 58].enumerated() {
 check(wobble.samples.map(\.level) == [60, 59, 58], "wobbles add no samples")
 var off = History()
 off.record(Reading(level: 0, charging: false), at: at(0))
-check(off.samples.isEmpty, "a half that is off adds nothing")
+off.record(Reading(level: 0, charging: true), at: at(0))
+check(off.samples.isEmpty, "a half that is off or empty adds nothing")
 
 // MARK: Moving to another Mac
 

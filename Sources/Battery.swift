@@ -16,8 +16,9 @@ struct Reading: Equatable {
     var level: Int
     var charging: Bool
 
-    /// The dongle reports 0% for a half that is switched off or out of range.
-    var isOff: Bool { level == 0 }
+    /// The dongle reports 0% and not charging for a half that is switched off or out of range.
+    /// An empty half on a charger is also at 0%, but it is charging.
+    var isOff: Bool { level == 0 && !charging }
 
     /// Parses `[report ID, level, charging]`.
     init?(report: [UInt8]) {
@@ -49,7 +50,13 @@ struct Half: Equatable {
         self.reading = reading
         guard !reading.isOff else { return }
         self.estimate = estimate
-        shown = Half.step(estimate, from: shown)
+        shown = reading.level == 0 ? 0 : Half.step(estimate, from: shown == 0 ? nil : shown)
+    }
+
+    /// A half that has just started says 100% until it has measured its battery, usually for less
+    /// than a second. So a half that comes back with 100% needs a second look.
+    func isDoubtful(_ new: Reading) -> Bool {
+        reading?.isOff == true && new == Reading(level: 100, charging: false)
     }
 
     func isLow(below limit: Int) -> Bool { isOn && !isCharging && estimate < Double(limit) }

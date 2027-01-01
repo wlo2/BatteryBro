@@ -74,6 +74,7 @@ BatteryBro looks for ZMK's default USB IDs (1D50:615E). It has only been tested 
 
 - **Left and right are swapped.** The dongle numbers the halves in the order they were paired and can't tell which is which. Turn on **Swap left and right**.
 - **A half connects and shows its level, but its keys do nothing.** This can happen after flashing a half with firmware that adds battery reporting, because the dongle still uses the half's old Bluetooth layout. Replug the dongle. The fix is proposed in [zmkfirmware/zmk#3603](https://github.com/zmkfirmware/zmk/pull/3603).
+- **The level stands still while a half charges.** ZMK stops measuring 30 seconds after the last key press, also on a charger. Press a key on that half to get a new level.
 - **The dongle wakes a sleeping Mac.** With #3458 alone, a battery report can do this, for example when a half switches off. The fix is proposed in [zampierilucas/zmk#1](https://github.com/zampierilucas/zmk/pull/1), and [zampierilucas/zmk#2](https://github.com/zampierilucas/zmk/pull/2) sends the levels again once the Mac is awake.
 
 ## Install

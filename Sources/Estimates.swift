@@ -19,7 +19,8 @@ struct History: Codable, Equatable {
     /// level is a wobble and just extends the last sample.
     @discardableResult
     mutating func record(_ reading: Reading, at now: Date) -> Bool {
-        guard !reading.isOff else { return false }
+        // 0% is either a half that is off or an empty one on a charger, whose real level is unknown.
+        guard reading.level > 0 else { return false }
         if let last = samples.last, last.charging == reading.charging,
            last.level == reading.level || !last.charging && (1...2).contains(reading.level - last.level),
            now.timeIntervalSince(last.end) <= History.maxGap {
